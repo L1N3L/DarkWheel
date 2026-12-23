@@ -1,0 +1,43 @@
+name: Build and smoke test
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build src/DarkWheel/DarkWheel.csproj -c Release
+      - run: dotnet publish src/DarkWheel/DarkWheel.csproj -c Release -r win-x64 --self-contained false -o publish
+      - name: Smoke tests
+        shell: pwsh
+        run: |
+          $p = Start-Process .\publish\DarkWheel.exe -ArgumentList '--self-test' -Wait -PassThru
+          Get-Content .\self-test-result.txt
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DarkWheel-Windows-x64
+          path: |
+            publish/
+            !publish/*.pdb
+      - name: Publish standalone Windows build
+        run: dotnet publish src/DarkWheel/DarkWheel.csproj -c Release -r win-x64 --self-contained true -p:DebugType=None -p:DebugSymbols=false -o standalone
+      - name: Smoke test standalone build
+        shell: pwsh
+        run: |
+          $p = Start-Process .\standalone\DarkWheel.exe -ArgumentList '--self-test' -Wait -PassThru
+          Get-Content .\self-test-result.txt
+          if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DarkWheel-Windows-x64-Standalone
+          path: |
+            standalone/
+            !standalone/*.pdb
